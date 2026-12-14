@@ -2,6 +2,13 @@
 
 Includes a deterministic SyntheticMarketDataProvider for dry-run and unit tests.
 Tracks per-constituent data availability so missing feeds never silently drop stocks.
+
+Checks whether a STOCK:
+* Has gone up or down Lately
+* Is calm or volatile
+* The liquidity of the stock (is it easy to buy)
+* Which stocks move together like twins (check whether there are any correlations)
+* Theres any missiing data
 """
 
 from __future__ import annotations
@@ -104,6 +111,38 @@ class AlpacaClient:
 
     def get_earnings(self, ticker: str) -> EarningsData:
         return EarningsData(ticker=ticker, available=False)
+
+    def get_account_equity(self) -> Optional[float]:
+        if not self.config.is_configured:
+            return None
+        url = f"{self.config.trading_base_url.rstrip('/')}/v2/account"
+        try:
+            data = self._get_json(url)
+            return float(data["equity"])
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, KeyError, ValueError):
+            return None
+
+    def get_positions(self) -> dict[str, dict[str, float]]:
+        if not self.config.is_configured:
+            return {}
+        url = f"{self.config.trading_base_url.rstrip('/')}/v2/positions"
+        try:
+            req = urllib.request.Request(url, headers=self._headers(), method="GET")
+            with urllib.request.urlopen(req, timeout=self.config.request_timeout_seconds) as resp:
+                items = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+            return {}
+        positions: dict[str, dict[str, float]] = {}
+        for item in items or []:
+            sym = str(item.get("symbol", "")).upper()
+            if not sym:
+                continue
+            positions[sym] = {
+                "shares": float(item.get("qty", 0.0)),
+                "avg_cost": float(item.get("avg_entry_price", 0.0)),
+                "current_price": float(item.get("current_price", 0.0)),
+            }
+        return positions
 
     def submit_market_order(self, ticker: str, qty: float, side: str) -> dict[str, object]:
         if not self.config.is_configured:
@@ -267,6 +306,12 @@ class SyntheticMarketDataProvider:
             eps_surprise_pct=surprise_pct,
             available=True,
         )
+
+    def get_account_equity(self) -> Optional[float]:
+        return None
+
+    def get_positions(self) -> dict[str, dict[str, float]]:
+        return {}
 
     def submit_market_order(self, ticker: str, qty: float, side: str) -> dict[str, object]:
         return {

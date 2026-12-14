@@ -2,18 +2,18 @@ name: Daily Nasdaq-100 AI Research
 
 on:
   schedule:
-    # 14:30 UTC = 16:30 Europe/Vilnius (UTC+2 winter) / 17:30 (UTC+3 summer)
-    - cron: "30 14 * * *"
+    # 14:35 UTC Mon-Fri = 5 minutes after US market open (16:35 Europe/Vilnius winter / 17:35 summer)
+    - cron: "35 14 * * 1-5"
   workflow_dispatch:
     inputs:
       execute_orders:
         description: "Submit Alpaca paper orders after all risk checks pass"
         required: false
-        default: "false"
+        default: "true"
         type: choice
         options:
-          - "false"
           - "true"
+          - "false"
 
 permissions:
   contents: write
@@ -50,7 +50,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           NDX_DATA_DIR: data
         run: |
-          if [ "${{ github.event.inputs.execute_orders }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event.inputs.execute_orders }}" = "true" ]; then
             python -m nasdaq100.cli --live --execute run
           else
             python -m nasdaq100.cli --live run

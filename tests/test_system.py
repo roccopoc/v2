@@ -210,6 +210,27 @@ class TestBacktesterAndPipeline(unittest.TestCase):
             self.assertIn(MessageCategory.RESEARCH_RECOMMENDATION.value, cats)
             self.assertIn(MessageCategory.EXECUTED_TRADE.value, cats)
 
+    def test_rebalance_execution_sells_unwanted_and_buys_deltas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = AppConfig(data_dir=Path(tmp), dry_run=True, execute_orders=True)
+            pipeline = HedgeFundPipeline(cfg)
+            holdings = {
+                "OLDX": HoldingPosition(
+                    ticker="OLDX",
+                    shares=50.0,
+                    avg_cost=100.0,
+                    current_price=120.0,
+                    sector="Technology",
+                    in_current_index=False,
+                )
+            }
+            out = pipeline.run_cycle(as_of_date="2026-12-11", existing_holdings=holdings)
+            orders = out["executed_orders"]
+            self.assertTrue(orders)
+            self.assertEqual(orders[0]["ticker"], "OLDX")
+            self.assertEqual(orders[0]["side"], "sell")
+            self.assertEqual(orders[0]["qty"], 50.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -124,45 +124,87 @@ class HedgeFundPipeline:
             self.telegram.notify_ranking_shifts(shifts, self.config.risk.ranking_alert_delta)
         self._save_ranks(current_ranks)
 
-        # 5. Build diversified portfolio proposal & run all automated risk checks
+        # 5. Load current Alpaca positions & equity (unless explicitly passed in)
+        account_equity = self.provider.get_account_equity()
+        portfolio_capital = account_equity if account_equity and account_equity > 0 else self.config.risk.initial_capital
+
+        if existing_holdings is not None:
+            holdings = existing_holdings
+        else:
+            raw_positions = self.provider.get_positions()
+            sector_lookup = {c.ticker: c.sector for c in snapshot.constituents}
+            ticker_set = set(tickers)
+            holdings = {}
+            for sym, pos_info in raw_positions.items():
+                last_px = (
+                    features_map[sym].last_close
+                    if sym in features_map
+                    else pos_info.get("current_price", 0.0)
+                )
+                holdings[sym] = HoldingPosition(
+                    ticker=sym,
+                    shares=pos_info.get("shares", 0.0),
+                    avg_cost=pos_info.get("avg_cost", 0.0),
+                    current_price=last_px,
+                    sector=sector_lookup.get(sym, "Unknown"),
+                    in_current_index=sym in ticker_set,
+                )
+
+        # 6. Build diversified portfolio proposal & run all automated risk checks
         proposal = self.optimizer.build_proposal(
             as_of_date=snapshot.as_of_date,
             predictions=predictions,
             features_map=features_map,
             corr_matrix=corr_matrix,
-            capital=self.config.risk.initial_capital,
+            capital=portfolio_capital,
         )
         self.telegram.notify_portfolio_proposal(proposal)
 
-        # 6. Continuous monitoring across every constituent (owned + unowned)
-        holdings = existing_holdings or {}
-        total_equity = (
-            sum(p.market_value for p in holdings.values()) + max(0.0, self.config.risk.initial_capital - sum(p.market_value for p in holdings.values()))
-            if holdings
-            else self.config.risk.initial_capital
-        )
+        # 7. Continuous monitoring across every constituent (owned + unowned)
         decisions = self.monitor.evaluate(
             holdings=holdings,
             predictions=predictions,
             target_proposal=proposal,
             current_index_tickers=set(tickers),
-            total_equity=total_equity,
+            total_equity=portfolio_capital,
         )
         if holdings:
             self.telegram.notify_monitoring_changes(decisions)
 
-        # 7. Optional order execution ONLY after all automated checks pass
+        # 8. Optional rebalance-aware order execution ONLY after all automated checks pass
         executed_orders: list[dict[str, object]] = []
         if self.config.execute_orders and proposal.all_checks_passed:
-            for alloc in proposal.allocations:
-                order = self.provider.submit_market_order(
-                    ticker=alloc.ticker,
-                    qty=alloc.target_shares,
-                    side="buy",
+            target_shares_map = {a.ticker: a.target_shares for a in proposal.allocations}
+            price_map = {a.ticker: a.last_price for a in proposal.allocations}
+            for sym, pos in holdings.items():
+                if sym not in price_map:
+                    price_map[sym] = pos.current_price
+
+            sells: list[tuple[str, float]] = []
+            buys: list[tuple[str, float]] = []
+            for sym in sorted(set(target_shares_map) | set(holdings)):
+                current_sh = holdings[sym].shares if sym in holdings else 0.0
+                target_sh = target_shares_map.get(sym, 0.0)
+                delta = target_sh - current_sh
+                px = price_map.get(sym, 0.0)
+                if abs(delta) * px < 25.0:
+                    continue
+                if delta < 0:
+                    sells.append((sym, abs(delta)))
+                else:
+                    buys.append((sym, delta))
+
+            for sym, qty in sells:
+                executed_orders.append(
+                    self.provider.submit_market_order(ticker=sym, qty=qty, side="sell")
                 )
-                executed_orders.append(order)
-            proposal.is_executed = True
-            self.telegram.notify_executed_trades(executed_orders)
+            for sym, qty in buys:
+                executed_orders.append(
+                    self.provider.submit_market_order(ticker=sym, qty=qty, side="buy")
+                )
+            if executed_orders:
+                proposal.is_executed = True
+                self.telegram.notify_executed_trades(executed_orders)
 
         # 8. Persist full JSON report
         report_path = self.config.reports_dir / f"report_{snapshot.as_of_date}.json"
