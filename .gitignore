@@ -1,0 +1,18 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Generated runtime data, snapshots, reports, and logs
+data/
+*.log
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.DS_Store

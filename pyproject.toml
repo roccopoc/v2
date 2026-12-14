@@ -1,0 +1,11 @@
+[project]
+name = "nasdaq100-ai-hedge-fund"
+version = "0.1.0"
+description = "Complete dynamic Nasdaq-100 AI research, ranking, portfolio optimization, monitoring, and Telegram reporting engine."
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.21",
+]
+
+[project.scripts]
+ndx-fund = "nasdaq100.cli:main"
