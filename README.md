@@ -1,6 +1,38 @@
 # Nasdaq-100 AI Hedge Fund System
 
-Complete dynamic Nasdaq-100 research, ranking, whole-portfolio optimization, continuous monitoring, bias-protected backtesting, and Telegram reporting engine built from [x.md](x.md).
+## HOW IT WORKS
+
+
+1. it takes a roll cell from universe.py (which is a list of tickers that are in the nasdaq 100)
+2. it checks the data directory to see if there is a snapshot of the nasdaq 100 for the current date
+
+3. COllects data from data.py and features.py
+    It asks for:
+        * whether the stock has gone up or down lately
+        * Is it calm or volatile
+        * The liquidity of the stock (is it easy to buy)
+        * Some other features (For now - none)
+        * Missing data
+
+4. 4 Different ML models look and track the following
+    1. one checks whether the stock is climbing
+    2. Checks whether the stock has dropped by a lot or has jumped too fast
+    3. RISK MODEL - checks whether a stock is steady or risky
+    4. CROWD model - checks whether a lot of people are currently trading the specific stock 
+
+5. Packs a safe portfolio
+    * keeps a 10% cash reserve for safety
+    * Never puts a stock at more than 12% and a 30% in a sector
+    * Wont buy twin stocks (like GOOGL and GOOG) 
+    * Runs safety checks which (if they fail) will block a placement of a trade
+
+6. Watchdog
+    * tracks the performance of all 100+ stocks and only suggests swapping a stock if the new one is clearly better than the old one after paying the costs of swapping
+
+7. Telegram
+    * Sends you a message of its ranked list, what it wants to buy and what it wants to sell, why it skipped other stocks, etc.
+
+# AI STUFF:
 
 ## Features
 - **Dynamic Universe Manager (`nasdaq100/universe.py`)**: Fetches live official Nasdaq-100 constituents (no hardcoded permanent list, no 100-symbol cap — preserves dual share classes like `GOOGL`/`GOOG`), saves dated snapshots (`data/snapshots/ndx_YYYY-MM-DD.json`), detects additions/removals/ticker changes/sector shifts, validates symbols against Alpaca, and falls back strictly to the last validated snapshot with a Telegram alert.
