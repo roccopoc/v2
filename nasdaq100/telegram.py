@@ -227,9 +227,10 @@ class TelegramReporter:
             return
         lines = [f"Executed {len(orders)} orders:"]
         for o in orders:
+            err = f" | error={o['error']}" if o.get("error") else ""
             lines.append(
                 f"  {o.get('side', '').upper()} {o.get('ticker')} | "
-                f"qty={o.get('qty')} | status={o.get('status')} | mode={o.get('mode', 'paper')}"
+                f"qty={o.get('qty')} | status={o.get('status')} | mode={o.get('mode', 'paper')}{err}"
             )
         self.send(MessageCategory.EXECUTED_TRADE, "\n".join(lines))
 

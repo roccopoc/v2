@@ -148,26 +148,47 @@ class AlpacaClient:
         if not self.config.is_configured:
             raise RuntimeError("Alpaca API credentials are not configured.")
         url = f"{self.config.trading_base_url.rstrip('/')}/v2/orders"
+        mode = "paper" if "paper-api" in self.config.trading_base_url else "live"
         payload = json.dumps(
             {
                 "symbol": ticker,
-                "qty": round(qty, 4),
+                "qty": str(round(qty, 4)),
                 "side": side.lower(),
                 "type": "market",
                 "time_in_force": "day",
             }
         ).encode("utf-8")
         req = urllib.request.Request(url, data=payload, headers=self._headers(), method="POST")
-        with urllib.request.urlopen(req, timeout=self.config.request_timeout_seconds) as resp:
-            result = json.loads(resp.read().decode("utf-8"))
-        return {
-            "ticker": ticker,
-            "qty": qty,
-            "side": side.lower(),
-            "status": result.get("status", "submitted"),
-            "order_id": result.get("id"),
-            "mode": "paper" if "paper-api" in self.config.trading_base_url else "live",
-        }
+        try:
+            with urllib.request.urlopen(req, timeout=self.config.request_timeout_seconds) as resp:
+                result = json.loads(resp.read().decode("utf-8"))
+            return {
+                "ticker": ticker,
+                "qty": round(qty, 4),
+                "side": side.lower(),
+                "status": result.get("status", "submitted"),
+                "order_id": result.get("id"),
+                "mode": mode,
+            }
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            return {
+                "ticker": ticker,
+                "qty": round(qty, 4),
+                "side": side.lower(),
+                "status": "rejected",
+                "error": f"HTTP {exc.code}: {err_body}",
+                "mode": mode,
+            }
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            return {
+                "ticker": ticker,
+                "qty": round(qty, 4),
+                "side": side.lower(),
+                "status": "error",
+                "error": str(exc),
+                "mode": mode,
+            }
 
 
 class SyntheticMarketDataProvider:

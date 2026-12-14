@@ -88,6 +88,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"Automated Risk Checks: {'ALL PASSED' if proposal.all_checks_passed else 'FAILED'}")
     for chk in proposal.risk_checks:
         print(f"  [{'PASS' if chk.passed else 'FAIL'}] {chk.name}: {chk.actual_value} (limit {chk.limit_value})")
+    executed = summary.get("executed_orders") or []
+    print(f"Executed orders: {len(executed)}")
+    for order in executed:
+        err = f" | error={order['error']}" if order.get("error") else ""
+        print(f"  - {str(order.get('side', '')).upper()} {order.get('ticker')} qty={order.get('qty')} status={order.get('status')}{err}")
     print(f"Full Report saved to: {summary['report_path']}")
     print(f"Telegram outbox messages: {len(pipeline.telegram.sent_messages)}")
     return 0
