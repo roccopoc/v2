@@ -1,0 +1,74 @@
+name: Daily Nasdaq-100 AI Research
+
+on:
+  schedule:
+    # 14:30 UTC = 16:30 Europe/Vilnius (UTC+2 winter) / 17:30 (UTC+3 summer)
+    - cron: "30 14 * * *"
+  workflow_dispatch:
+    inputs:
+      execute_orders:
+        description: "Submit Alpaca paper orders after all risk checks pass"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+
+jobs:
+  nasdaq100-research:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Run Nasdaq-100 live research & Telegram reporting
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_BASE_URL: https://paper-api.alpaca.markets
+          ALPACA_DATA_URL: https://data.alpaca.markets
+          ALPACA_DATA_FEED: iex
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NDX_DATA_DIR: data
+        run: |
+          if [ "${{ github.event.inputs.execute_orders }}" = "true" ]; then
+            python -m nasdaq100.cli --live --execute run
+          else
+            python -m nasdaq100.cli --live run
+          fi
+
+      - name: Upload reports and logs as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nasdaq100-run-${{ github.run_number }}
+          path: data/
+
+      - name: Persist snapshots and ranking state to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data/snapshots data/state data/reports || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update Nasdaq-100 snapshot and research report"
+            git push
+          fi
