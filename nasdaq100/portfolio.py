@@ -45,7 +45,7 @@ class PortfolioOptimizer:
         total_capital = capital if capital is not None else self.risk_config.initial_capital
         eligible = [p for p in predictions if p.eligible]
 
-        # Candidate pool: must clear minimum suitability score and have positive expected return.
+        # Candidate pool: clear minimum suitability score and positive expected return.
         viable = [
             p
             for p in eligible
@@ -53,6 +53,17 @@ class PortfolioOptimizer:
             and p.expected_return_20d > 0.0
             and p.ticker in features_map
         ]
+
+        # Ensure high capital deployment: if fewer than 10 names pass strict filters,
+        # top up from highest-scoring eligible candidates so capital isn't stranded in cash.
+        if len(viable) < 10:
+            viable_tickers = {p.ticker for p in viable}
+            for p in eligible:
+                if p.ticker not in viable_tickers and p.ticker in features_map:
+                    viable.append(p)
+                    viable_tickers.add(p.ticker)
+                if len(viable) >= 12:
+                    break
 
         selected: list[ResearchPrediction] = []
         excluded_top: list[ExcludedCandidate] = []
@@ -239,9 +250,9 @@ class PortfolioOptimizer:
             ]
             avg_corr = float(np.mean(other_corrs)) if other_corrs else 0.0
             div_factor = max(0.35, 1.0 - 0.55 * avg_corr)
-            score_tilt = max(0.05, p.suitability_score - 40.0)
-            rar_tilt = max(0.10, p.risk_adjusted_return + 0.25)
-            raw_scores[p.ticker] = (score_tilt * rar_tilt * div_factor) / (vol * math.sqrt(uncert))
+            score_tilt = max(0.05, p.suitability_score - 35.0) ** 1.3
+            rar_tilt = max(0.15, p.risk_adjusted_return + 0.35) ** 1.5
+            raw_scores[p.ticker] = (score_tilt * rar_tilt * div_factor) / (math.sqrt(vol) * math.sqrt(uncert))
 
         total_raw = sum(raw_scores.values())
         if total_raw <= 0:
@@ -299,15 +310,31 @@ class PortfolioOptimizer:
                 sec = sector_map[t]
                 sector_totals[sec] = sector_totals.get(sec, 0.0) + w
             violated = False
+            freed = 0.0
+            capped_sectors: set[str] = set()
             for sec, total in sector_totals.items():
                 if total > self.risk_config.max_sector_weight + 1e-6:
                     scale = self.risk_config.max_sector_weight / total
                     for t in list(out.keys()):
                         if sector_map[t] == sec:
+                            old_w = out[t]
                             out[t] *= scale
+                            freed += old_w - out[t]
+                    capped_sectors.add(sec)
                     violated = True
             if not violated:
                 break
+            # Redistribute freed weight to uncapped sectors (up to max_position_weight)
+            if freed > 1e-6:
+                uncapped_tickers = [
+                    t for t in out
+                    if sector_map[t] not in capped_sectors and out[t] < self.risk_config.max_position_weight - 1e-6
+                ]
+                uncapped_sum = sum(out[t] for t in uncapped_tickers)
+                if uncapped_sum > 0:
+                    for t in uncapped_tickers:
+                        add_w = freed * (out[t] / uncapped_sum)
+                        out[t] = min(self.risk_config.max_position_weight, out[t] + add_w)
 
         # Drop dust weights below minimum position threshold into cash.
         pred_map = {p.ticker: p for p in selected}

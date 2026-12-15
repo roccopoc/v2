@@ -74,19 +74,19 @@ class RiskConfig:
     """Portfolio construction and monitoring risk limits."""
 
     initial_capital: float = 100_000.0
-    min_cash_reserve_pct: float = 0.10
+    min_cash_reserve_pct: float = 0.03
     max_cash_reserve_pct: float = 1.00
-    max_position_weight: float = 0.12
-    min_position_weight: float = 0.02
-    max_sector_weight: float = 0.30
-    max_portfolio_volatility: float = 0.32
-    max_stock_volatility: float = 0.85
-    max_drawdown_limit: float = 0.55
+    max_position_weight: float = 0.18
+    min_position_weight: float = 0.015
+    max_sector_weight: float = 0.50
+    max_portfolio_volatility: float = 0.48
+    max_stock_volatility: float = 0.95
+    max_drawdown_limit: float = 0.60
     min_avg_daily_dollar_volume: float = 5_000_000.0
     max_adv_participation: float = 0.01
     max_pairwise_correlation: float = 0.90
-    min_suitability_score: float = 48.0
-    max_positions: int = 20
+    min_suitability_score: float = 42.0
+    max_positions: int = 25
     transaction_cost_bps: float = 10.0  # round-trip slippage + fees estimate per side
     replacement_min_score_delta: float = 8.0
     replacement_min_net_return_hurdle: float = 0.005  # 50 bps over 20d net of costs

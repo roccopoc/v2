@@ -131,7 +131,7 @@ class TestResearchPortfolioAndMonitoring(unittest.TestCase):
         opt = PortfolioOptimizer(RiskConfig())
         proposal = opt.build_proposal("2026-12-11", preds, feats, corr, capital=100_000.0)
         self.assertTrue(proposal.all_checks_passed)
-        self.assertGreaterEqual(proposal.cash_weight, 0.10 - 1e-4)
+        self.assertGreaterEqual(proposal.cash_weight, RiskConfig().min_cash_reserve_pct - 1e-4)
         self.assertEqual(proposal.universe_count, 100)
 
     def test_removed_index_holding_flagged_without_auto_sell(self) -> None:

@@ -191,8 +191,8 @@ class ResearchCommittee:
                 "liquidity_regime": round(liquidity, 5),
             }
 
-            # Weighted committee forecast for 20-day horizon.
-            exp_20d = 0.42 * trend + 0.16 * mean_rev + 0.28 * quality + 0.14 * liquidity
+            # Weighted committee forecast for 20-day horizon (aggressive momentum tilt).
+            exp_20d = 0.50 * trend + 0.16 * mean_rev + 0.22 * quality + 0.12 * liquidity
             exp_5d = exp_20d * 0.28
             exp_1d = exp_20d * 0.06
 
