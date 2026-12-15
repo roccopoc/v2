@@ -1417,7 +1417,7 @@
     }
   ],
   "count": 101,
-  "fetched_at": "2026-12-15T16:03:01.056888+00:00",
+  "fetched_at": "2026-12-15T18:58:34.873951+00:00",
   "is_fallback": false,
   "metadata": {},
   "source": "https://api.nasdaq.com/api/quote/list-type/nasdaq100",
