@@ -18,6 +18,7 @@ from typing import Optional
 
 import numpy as np
 
+import strategy_tuning as tuning
 from nasdaq100.config import RiskConfig
 from nasdaq100.models import (
     Constituent,
@@ -25,7 +26,7 @@ from nasdaq100.models import (
     DataAvailabilityRecord,
     ResearchPrediction,
 )
-
+# 001
 
 def _normal_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
@@ -44,20 +45,31 @@ def _trend_momentum_signal(f: ConstituentFeatures) -> float:
 
     ma_score = 0.0
     if f.sma_20 and f.sma_50:
-        ma_score += 0.012 if f.last_close > f.sma_20 else -0.012
-        ma_score += 0.012 if f.sma_20 > f.sma_50 else -0.012
+        ma_score += tuning.MA_TREND_STRENGTH if f.last_close > f.sma_20 else -tuning.MA_TREND_STRENGTH
+        ma_score += tuning.MA_TREND_STRENGTH if f.sma_20 > f.sma_50 else -tuning.MA_TREND_STRENGTH
     if f.sma_200:
-        ma_score += 0.010 if f.last_close > f.sma_200 else -0.010
+        ma_score += tuning.MA200_TREND_STRENGTH if f.last_close > f.sma_200 else -tuning.MA200_TREND_STRENGTH
 
     macd_score = 0.0
     if f.macd_histogram is not None and f.last_close > 0:
-        macd_score = _clamp((f.macd_histogram / f.last_close) * 4.0, -0.015, 0.015)
+        macd_score = _clamp((f.macd_histogram / f.last_close) * tuning.MACD_STRENGTH, -0.015, 0.015)
 
     adx_mult = 1.0
     if f.adx_14 is not None:
-        adx_mult = 1.15 if f.adx_14 >= 25.0 else (0.85 if f.adx_14 < 15.0 else 1.0)
+        adx_mult = (
+            tuning.ADX_STRONG_TREND_MULT
+            if f.adx_14 >= 25.0
+            else (tuning.ADX_WEAK_TREND_MULT if f.adx_14 < 15.0 else 1.0)
+        )
 
-    raw = (0.10 * r20 + 0.07 * r60 + 0.05 * r120 + 0.03 * r252 + ma_score + macd_score) * adx_mult
+    raw = (
+        tuning.MOMENTUM_20D_STRENGTH * r20
+        + tuning.MOMENTUM_60D_STRENGTH * r60
+        + tuning.MOMENTUM_120D_STRENGTH * r120
+        + tuning.MOMENTUM_252D_STRENGTH * r252
+        + ma_score
+        + macd_score
+    ) * adx_mult
     return _clamp(raw, -0.08, 0.08)
 
 
@@ -66,20 +78,20 @@ def _mean_reversion_signal(f: ConstituentFeatures) -> float:
     signal = 0.0
     if f.rsi_14 is not None:
         if f.rsi_14 < 30:
-            signal += 0.022
+            signal += tuning.RSI_EXTREME_STRENGTH
         elif f.rsi_14 < 40:
-            signal += 0.008
+            signal += tuning.RSI_MODERATE_STRENGTH
         elif f.rsi_14 > 75:
-            signal -= 0.022
+            signal -= tuning.RSI_EXTREME_STRENGTH
         elif f.rsi_14 > 65:
-            signal -= 0.008
+            signal -= tuning.RSI_MODERATE_STRENGTH
     if f.bb_pct_b is not None:
         if f.bb_pct_b < 0.1:
-            signal += 0.012
+            signal += tuning.BB_EXTREME_STRENGTH
         elif f.bb_pct_b > 0.95:
-            signal -= 0.012
+            signal -= tuning.BB_EXTREME_STRENGTH
     r5 = f.returns.get("5d") or 0.0
-    signal += _clamp(-0.18 * r5, -0.012, 0.012)
+    signal += _clamp(-tuning.SHORT_PULLBACK_5D_STRENGTH * r5, -0.012, 0.012)
     return _clamp(signal, -0.05, 0.05)
 
 
@@ -88,22 +100,22 @@ def _risk_quality_signal(f: ConstituentFeatures) -> float:
     vol = f.volatility_60d or f.volatility_20d or 0.30
     dd = f.max_drawdown or 0.25
 
-    vol_term = _clamp((0.30 - vol) * 0.05, -0.025, 0.020)
-    dd_term = _clamp((0.25 - dd) * 0.05, -0.025, 0.015)
+    vol_term = _clamp((0.30 - vol) * tuning.LOW_VOL_PREFERENCE, -0.025, 0.020)
+    dd_term = _clamp((0.25 - dd) * tuning.LOW_DRAWDOWN_PREFERENCE, -0.025, 0.015)
 
     fund_term = 0.0
     if f.fundamentals and f.fundamentals.available:
         rg = f.fundamentals.revenue_growth_yoy or 0.0
         pm = f.fundamentals.profit_margin or 0.12
         pe = f.fundamentals.pe_ratio or 28.0
-        fund_term += _clamp(rg * 0.04, -0.01, 0.015)
-        fund_term += _clamp((pm - 0.15) * 0.04, -0.008, 0.010)
+        fund_term += _clamp(rg * tuning.FUNDAMENTALS_STRENGTH, -0.01, 0.015)
+        fund_term += _clamp((pm - 0.15) * tuning.FUNDAMENTALS_STRENGTH, -0.008, 0.010)
         if pe > 65:
             fund_term -= 0.008
 
     earn_term = 0.0
     if f.earnings and f.earnings.available and f.earnings.eps_surprise_pct is not None:
-        earn_term = _clamp(f.earnings.eps_surprise_pct * 0.08, -0.010, 0.012)
+        earn_term = _clamp(f.earnings.eps_surprise_pct * tuning.EARNINGS_SURPRISE_STRENGTH, -0.010, 0.012)
 
     return _clamp(vol_term + dd_term + fund_term + earn_term, -0.05, 0.05)
 
@@ -191,8 +203,13 @@ class ResearchCommittee:
                 "liquidity_regime": round(liquidity, 5),
             }
 
-            # Weighted committee forecast for 20-day horizon (aggressive momentum tilt).
-            exp_20d = 0.50 * trend + 0.16 * mean_rev + 0.22 * quality + 0.12 * liquidity
+            # Weighted committee forecast for 20-day horizon (driven by strategy_tuning.py).
+            exp_20d = (
+                tuning.TREND_MOMENTUM_WEIGHT * trend
+                + tuning.MEAN_REVERSION_WEIGHT * mean_rev
+                + tuning.RISK_QUALITY_WEIGHT * quality
+                + tuning.LIQUIDITY_REGIME_WEIGHT * liquidity
+            )
             exp_5d = exp_20d * 0.28
             exp_1d = exp_20d * 0.06
 
@@ -216,7 +233,7 @@ class ResearchCommittee:
             rar = float(exp_20d / max(effective_risk, 1e-6))
 
             # Suitability score in [0, 100].
-            score = 50.0 + 36.0 * rar + 25.0 * (prob_pos - 0.5) - 65.0 * max(0.0, cvar_95 - 0.18)
+            score = 50.0 + 36.0 * rar + 25.0 * (prob_pos - 0.3) - 65.0 * max(0.0, cvar_95 - 0.18)
             if feat.data_status != "ok":
                 score -= 5.0
             suitability = float(_clamp(score, 0.0, 100.0))

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any, Optional
 
+import strategy_tuning as tuning
 from nasdaq100.backtest import Backtester
 from nasdaq100.config import AppConfig
 from nasdaq100.data import (
@@ -229,11 +230,25 @@ class HedgeFundPipeline:
                 action: sum(1 for d in decisions if d.action == action)
                 for action in ("HOLD", "INCREASE", "REDUCE", "SELL", "WATCH", "BUY", "REJECT")
             },
+            "strategy_config": {
+                "trend_momentum_weight": tuning.TREND_MOMENTUM_WEIGHT,
+                "mean_reversion_weight": tuning.MEAN_REVERSION_WEIGHT,
+                "risk_quality_weight": tuning.RISK_QUALITY_WEIGHT,
+                "liquidity_regime_weight": tuning.LIQUIDITY_REGIME_WEIGHT,
+                "max_positions": self.config.risk.max_positions,
+                "min_cash_reserve_pct": self.config.risk.min_cash_reserve_pct,
+                "max_position_weight": self.config.risk.max_position_weight,
+                "max_sector_weight": self.config.risk.max_sector_weight,
+                "min_suitability_score": self.config.risk.min_suitability_score,
+            },
             "executed_orders": executed_orders,
             "telegram_messages_sent": len(self.telegram.sent_messages),
         }
         with report_path.open("w", encoding="utf-8") as fh:
             json.dump(report_payload, fh, indent=2)
+
+        # Publish stable web feeds for pocius.fun (latest.json + history.json)
+        self._write_web_feeds(report_payload)
 
         return {
             "snapshot": snapshot,
@@ -245,6 +260,42 @@ class HedgeFundPipeline:
             "executed_orders": executed_orders,
             "report_path": report_path,
         }
+
+    def _write_web_feeds(self, report_payload: dict[str, Any]) -> None:
+        latest_path = self.config.reports_dir / "latest.json"
+        with latest_path.open("w", encoding="utf-8") as fh:
+            json.dump(report_payload, fh, indent=2)
+
+        history_path = self.config.reports_dir / "history.json"
+        history: list[dict[str, Any]] = []
+        if history_path.exists():
+            try:
+                loaded = json.loads(history_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    history = loaded
+            except (json.JSONDecodeError, OSError):
+                history = []
+
+        snap = report_payload["snapshot"]
+        prop = report_payload["portfolio_proposal"]
+        entry = {
+            "date": snap["as_of_date"],
+            "universe_count": snap["count"],
+            "eligible_count": prop["eligible_count"],
+            "positions_count": len(prop["allocations"]),
+            "cash_weight": prop["cash_weight"],
+            "total_capital": prop["total_capital"],
+            "expected_return_20d": prop["expected_portfolio_return_20d"],
+            "expected_volatility": prop["expected_portfolio_volatility"],
+            "all_checks_passed": prop["all_checks_passed"],
+            "executed_orders_count": len(report_payload["executed_orders"]),
+            "monitoring_summary": report_payload["monitoring_summary"],
+        }
+        history = [h for h in history if h.get("date") != entry["date"]]
+        history.append(entry)
+        history.sort(key=lambda h: str(h.get("date", "")))
+        with history_path.open("w", encoding="utf-8") as fh:
+            json.dump(history, fh, indent=2)
 
     def run_backtest(
         self,

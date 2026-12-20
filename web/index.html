@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nasdaq-100 AI Research & ML Pipeline — pocius.fun</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #090d14;
+      --card: #111824;
+      --card-2: #161f2e;
+      --border: #223047;
+      --text: #e6edf7;
+      --muted: #8fa1bd;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --accent: #38bdf8;
+      --purple: #a78bfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 20px 64px;
+      max-width: 1280px;
+      margin-inline: auto;
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 1.5rem; margin: 0; letter-spacing: 0.02em; }
+    h2 { font-size: 1.05rem; margin: 28px 0 12px; color: var(--accent); letter-spacing: 0.03em; text-transform: uppercase; }
+    .meta { color: var(--muted); font-size: 0.85rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    select, input[type="search"] {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .badge.pass { color: var(--green); border-color: rgba(34,197,94,0.35); }
+    .badge.fail { color: var(--red); border-color: rgba(239,68,68,0.35); }
+    .badge.info { color: var(--accent); border-color: rgba(56,189,248,0.35); }
+    .badge.warn { color: var(--amber); border-color: rgba(245,158,11,0.35); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .grid-kpi {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+    .label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .val { font-size: 1.4rem; font-weight: 700; margin-top: 6px; }
+    .sub { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+
+    /* Pipeline stepper */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .stage {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .stage .num { font-size: 0.7rem; color: var(--accent); font-weight: 700; text-transform: uppercase; }
+    .stage .title { font-size: 0.88rem; font-weight: 600; margin: 4px 0; }
+    .stage .detail { font-size: 0.78rem; color: var(--muted); }
+
+    /* Factor bars */
+    .bar-row { display: grid; grid-template-columns: 140px 1fr 56px; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 0.84rem; }
+    .bar-track { height: 10px; background: var(--card-2); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    tr:hover td { background: rgba(56,189,248,0.04); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 0.82rem; }
+    .risk-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+    .risk-row:last-child { border-bottom: none; }
+    .error-box { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.4); border-radius: 10px; padding: 16px; color: #fecaca; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>NASDAQ-100 AI RESEARCH PIPELINE</h1>
+      <div class="meta" id="subtitle">Loading live ML pipeline output from GitHub...</div>
+    </div>
+    <div class="controls">
+      <select id="date-select" aria-label="Select report date"></select>
+      <span class="badge info" id="risk-status">Checks: —</span>
+    </div>
+  </header>
+
+  <div id="error-container"></div>
+
+  <div class="pipeline" id="pipeline-stages"></div>
+
+  <div class="grid-kpi" id="kpi-grid"></div>
+
+  <h2>Ensemble Factors & Portfolio Allocation</h2>
+  <div class="grid-2">
+    <div class="card">
+      <div class="label" style="margin-bottom: 12px;">Sub-Model Factor Weights</div>
+      <div id="factor-weights"></div>
+      <div class="meta" id="tuning-summary" style="margin-top: 12px;"></div>
+      <div style="margin-top: 18px;">
+        <div class="label" style="margin-bottom: 8px;">Automated Risk Checks</div>
+        <div id="risk-checks"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label" style="margin-bottom: 10px;">Target Capital Allocation</div>
+      <canvas id="allocChart" height="220"></canvas>
+    </div>
+  </div>
+
+  <h2>Monitoring Decisions & Executed Orders</h2>
+  <div class="grid-2">
+    <div class="card">
+      <div class="label" style="margin-bottom: 10px;">Universe Monitoring Summary</div>
+      <div class="chips" id="monitoring-chips"></div>
+      <div class="meta" id="diff-summary" style="margin-top: 12px;"></div>
+    </div>
+    <div class="card">
+      <div class="label" style="margin-bottom: 10px;">Executed Orders (Alpaca Paper)</div>
+      <div id="orders-container" class="meta">—</div>
+    </div>
+  </div>
+
+  <h2>Proposed Portfolio Positions</h2>
+  <div class="card table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Ticker</th>
+          <th>Weight</th>
+          <th>Target $</th>
+          <th>Price</th>
+          <th>E[20d]</th>
+          <th>RAR</th>
+          <th>Score</th>
+          <th>Rationale</th>
+        </tr>
+      </thead>
+      <tbody id="alloc-body"></tbody>
+    </table>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:28px; margin-bottom:12px;">
+    <h2 style="margin:0;">Full Nasdaq-100 ML Ranking</h2>
+    <input type="search" id="rank-search" placeholder="Filter ticker or company..." />
+  </div>
+  <div class="card table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Ticker</th>
+          <th>Score</th>
+          <th>E[20d]</th>
+          <th>P(&gt;0)</th>
+          <th>Vol</th>
+          <th>CVaR 95%</th>
+          <th>Uncert.</th>
+          <th>Sub-Model Signals (T / MR / Q / L)</th>
+        </tr>
+      </thead>
+      <tbody id="ranking-body"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const DATA_BASE = "https://raw.githubusercontent.com/roccopoc/v2/main/data/reports";
+    let allocChartInstance = null;
+    let currentRanking = [];
+
+    const fmtPct = (v, digits = 2) => (v === null || v === undefined || Number.isNaN(Number(v)))
+      ? "—"
+      : `${(Number(v) * 100).toFixed(digits)}%`;
+    const fmtSignedPct = (v, digits = 2) => (v === null || v === undefined || Number.isNaN(Number(v)))
+      ? "—"
+      : `${Number(v) >= 0 ? "+" : ""}${(Number(v) * 100).toFixed(digits)}%`;
+    const fmtUsd = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    function renderRanking(filterText = "") {
+      const q = filterText.trim().toLowerCase();
+      const rows = currentRanking.filter(p =>
+        !q || p.ticker.toLowerCase().includes(q) || (p.company_name || "").toLowerCase().includes(q)
+      );
+      document.getElementById("ranking-body").innerHTML = rows.map(p => {
+        const s = p.sub_model_signals || {};
+        const sigStr = [s.trend_momentum, s.mean_reversion, s.risk_quality, s.liquidity_regime]
+          .map(v => v === undefined ? "—" : (v >= 0 ? `+${(v*100).toFixed(1)}%` : `${(v*100).toFixed(1)}%`))
+          .join(" / ");
+        const statusNote = p.eligible ? "" : ` <span class="badge fail">${p.exclusion_reason || "excluded"}</span>`;
+        return `
+          <tr>
+            <td class="mono">${p.rank ?? "—"}</td>
+            <td><strong>${p.ticker}</strong>${statusNote}<div class="meta">${p.company_name || ""}</div></td>
+            <td class="mono">${Number(p.suitability_score || 0).toFixed(1)}</td>
+            <td class="mono ${p.expected_return_20d >= 0 ? "pos" : "neg"}">${fmtSignedPct(p.expected_return_20d)}</td>
+            <td class="mono">${fmtPct(p.prob_positive_20d, 0)}</td>
+            <td class="mono">${fmtPct(p.expected_volatility, 1)}</td>
+            <td class="mono">${fmtPct(p.downside_risk_cvar_95, 1)}</td>
+            <td class="mono">${fmtPct(p.prediction_uncertainty, 2)}</td>
+            <td class="mono" style="white-space:nowrap;">${sigStr}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderReport(report) {
+      const snap = report.snapshot || {};
+      const ds = report.data_summary || {};
+      const prop = report.portfolio_proposal || {};
+      const mon = report.monitoring_summary || {};
+      const orders = report.executed_orders || [];
+      const diff = report.diff || {};
+      const cfg = report.strategy_config || {
+        trend_momentum_weight: 0.30,
+        mean_reversion_weight: 0.36,
+        risk_quality_weight: 0.22,
+        liquidity_regime_weight: 0.12,
+      };
+
+      document.getElementById("subtitle").textContent =
+        `As of ${snap.as_of_date} • Universe: ${snap.count} Nasdaq-100 constituents • Live feed: roccopoc/v2`;
+
+      const riskBadge = document.getElementById("risk-status");
+      riskBadge.textContent = prop.all_checks_passed ? "All Risk Checks: PASS" : "Risk Checks: FAIL";
+      riskBadge.className = `badge ${prop.all_checks_passed ? "pass" : "fail"}`;
+
+      const deployedPct = 1 - Number(prop.cash_weight || 0);
+      const stages = [
+        ["Stage 1", "Universe Discovery", `${snap.count} constituents (${diff.added?.length || 0} added, ${diff.removed?.length || 0} removed)`],
+        ["Stage 2", "Market Data", `${ds.successful}/${ds.total} feeds OK (${ds.failed} failed)`],
+        ["Stage 3", "Ensemble Scoring", `${prop.eligible_count} eligible stocks ranked`],
+        ["Stage 4", "Optimization", `${(prop.allocations || []).length} positions • ${fmtPct(deployedPct, 1)} deployed`],
+        ["Stage 5", "Risk Validation", prop.all_checks_passed ? `${(prop.risk_checks || []).length} checks passed` : "Blocked by risk guard"],
+        ["Stage 6", "Execution", orders.length ? `${orders.length} order(s) sent` : (prop.is_executed ? "Rebalanced" : "Dry-run / no delta")],
+      ];
+      document.getElementById("pipeline-stages").innerHTML = stages.map(([n, t, d]) => `
+        <div class="stage">
+          <div class="num">${n}</div>
+          <div class="title">${t}</div>
+          <div class="detail">${d}</div>
+        </div>
+      `).join("");
+
+      const kpis = [
+        ["Total Capital", fmtUsd(prop.total_capital), `${fmtPct(deployedPct, 1)} deployed`, ""],
+        ["Cash Reserve", fmtUsd(prop.cash_dollars), `${fmtPct(prop.cash_weight, 1)} of equity`, ""],
+        ["Expected 20d Return", fmtSignedPct(prop.expected_portfolio_return_20d), "Portfolio forecast", prop.expected_portfolio_return_20d >= 0 ? "pos" : "neg"],
+        ["Expected Volatility", fmtPct(prop.expected_portfolio_volatility, 1), "Annualized ex-ante", ""],
+        ["Positions Proposed", `${(prop.allocations || []).length}`, `Out of ${prop.eligible_count} eligible`, ""],
+        ["Executed Orders", `${orders.length}`, `Monitoring: ${mon.HOLD || 0} hold / ${mon.BUY || 0} buy`, ""],
+      ];
+      document.getElementById("kpi-grid").innerHTML = kpis.map(([label, val, sub, cls]) => `
+        <div class="card">
+          <div class="label">${label}</div>
+          <div class="val mono ${cls}">${val}</div>
+          <div class="sub">${sub}</div>
+        </div>
+      `).join("");
+
+      const weights = [
+        ["Trend & Momentum", cfg.trend_momentum_weight, "#38bdf8"],
+        ["Mean Reversion", cfg.mean_reversion_weight, "#a78bfa"],
+        ["Risk & Quality", cfg.risk_quality_weight, "#22c55e"],
+        ["Liquidity & Regime", cfg.liquidity_regime_weight, "#f59e0b"],
+      ];
+      document.getElementById("factor-weights").innerHTML = weights.map(([label, w, color]) => `
+        <div class="bar-row">
+          <span>${label}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, (w || 0) * 100)}%; background:${color};"></div></div>
+          <span class="mono" style="text-align:right;">${fmtPct(w, 0)}</span>
+        </div>
+      `).join("");
+
+      if (cfg.min_cash_reserve_pct !== undefined) {
+        document.getElementById("tuning-summary").textContent =
+          `Max pos: ${cfg.max_positions === null ? "Unlimited" : cfg.max_positions} • ` +
+          `Min cash: ${fmtPct(cfg.min_cash_reserve_pct, 0)} • ` +
+          `Max stock: ${fmtPct(cfg.max_position_weight, 0)} • ` +
+          `Max sector: ${fmtPct(cfg.max_sector_weight, 0)} • ` +
+          `Min score: ${cfg.min_suitability_score}`;
+      }
+
+      document.getElementById("risk-checks").innerHTML = (prop.risk_checks || []).map(c => `
+        <div class="risk-row">
+          <span>${c.name}</span>
+          <span class="mono">
+            ${c.actual_value} <span class="meta">(limit ${c.limit_value})</span>
+            <span class="badge ${c.passed ? "pass" : "fail"}" style="margin-left:6px;">${c.passed ? "PASS" : "FAIL"}</span>
+          </span>
+        </div>
+      `).join("");
+
+      // Allocation chart
+      const allocs = prop.allocations || [];
+      const labels = [...allocs.map(a => a.ticker), "CASH"];
+      const values = [...allocs.map(a => Number((a.target_weight * 100).toFixed(2))), Number(((prop.cash_weight || 0) * 100).toFixed(2))];
+      const palette = ["#38bdf8", "#22c55e", "#a78bfa", "#f59e0b", "#fb7185", "#14b8a6", "#60a5fa", "#f472b6", "#facc15", "#818cf8", "#34d399", "#f97316", "#64748b"];
+      if (allocChartInstance) allocChartInstance.destroy();
+      allocChartInstance = new Chart(document.getElementById("allocChart"), {
+        type: "doughnut",
+        data: {
+          labels,
+          datasets: [{ data: values, backgroundColor: labels.map((_, i) => i === labels.length - 1 ? "#334155" : palette[i % (palette.length - 1)]), borderColor: "#090d14", borderWidth: 2 }],
+        },
+        options: {
+          plugins: {
+            legend: { position: "right", labels: { color: "#e6edf7", font: { size: 11 } } },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw}%` } },
+          },
+        },
+      });
+
+      document.getElementById("monitoring-chips").innerHTML = Object.entries(mon).map(([k, v]) => `
+        <div class="chip"><span class="meta">${k}</span> <strong class="mono" style="margin-left:4px;">${v}</strong></div>
+      `).join("");
+      document.getElementById("diff-summary").textContent =
+        `Index diff vs ${diff.previous_date || "initial"}: +${(diff.added || []).length} added, -${(diff.removed || []).length} removed, ${(diff.ticker_changes || []).length} ticker changes`;
+
+      document.getElementById("orders-container").innerHTML = orders.length
+        ? `<div class="table-wrap"><table><thead><tr><th>Side</th><th>Ticker</th><th>Qty</th><th>Status</th></tr></thead><tbody>` +
+          orders.map(o => `<tr><td class="${o.side === "buy" ? "pos" : "neg"}"><strong>${String(o.side || "").toUpperCase()}</strong></td><td class="mono">${o.ticker}</td><td class="mono">${o.qty}</td><td class="mono">${o.status || (o.error ? o.error : "—")}</td></tr>`).join("") +
+          `</tbody></table></div>`
+        : `No orders submitted on this run (either no delta above $25, market closed, or dry-run mode).`;
+
+      document.getElementById("alloc-body").innerHTML = allocs.map(a => `
+        <tr>
+          <td class="mono">${a.rank ?? "—"}</td>
+          <td><strong>${a.ticker}</strong><div class="meta">${a.company_name || ""}</div></td>
+          <td class="mono">${fmtPct(a.target_weight)}</td>
+          <td class="mono">${fmtUsd(a.target_dollars)}</td>
+          <td class="mono">${fmtUsd(a.last_price)}</td>
+          <td class="mono ${a.expected_return_20d >= 0 ? "pos" : "neg"}">${fmtSignedPct(a.expected_return_20d)}</td>
+          <td class="mono">${Number(a.risk_adjusted_return || 0).toFixed(2)}</td>
+          <td class="mono">${Number(a.suitability_score || 0).toFixed(1)}</td>
+          <td class="meta">${a.rationale || ""}</td>
+        </tr>
+      `).join("");
+
+      currentRanking = report.full_ranking || [];
+      renderRanking(document.getElementById("rank-search").value);
+    }
+
+    async function init() {
+      const select = document.getElementById("date-select");
+      try {
+        const [latest, history] = await Promise.all([
+          fetch(`${DATA_BASE}/latest.json`).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+          fetch(`${DATA_BASE}/history.json`).then(r => r.ok ? r.json() : []).catch(() => []),
+        ]);
+
+        const dates = (history || []).map(h => h.date).reverse();
+        select.innerHTML = `<option value="latest">Latest (${latest.snapshot?.as_of_date || "—"})</option>` +
+          dates.map(d => `<option value="${d}">${d}</option>`).join("");
+
+        renderReport(latest);
+
+        select.addEventListener("change", async () => {
+          const val = select.value;
+          const url = val === "latest" ? `${DATA_BASE}/latest.json` : `${DATA_BASE}/report_${val}.json`;
+          const rep = await fetch(url).then(r => r.json());
+          renderReport(rep);
+        });
+
+        document.getElementById("rank-search").addEventListener("input", (e) => renderRanking(e.target.value));
+      } catch (err) {
+        document.getElementById("error-container").innerHTML =
+          `<div class="error-box">Could not load live pipeline JSON from <span class="mono">${DATA_BASE}/latest.json</span> (${err.message}). Push the updated repo to GitHub first so the raw JSON feed is publicly available.</div>`;
+        document.getElementById("subtitle").textContent = "Feed unavailable";
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
