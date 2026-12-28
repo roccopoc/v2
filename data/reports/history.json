@@ -103,5 +103,26 @@
       "BUY": 1,
       "REJECT": 54
     }
+  },
+  {
+    "date": "2026-12-28",
+    "universe_count": 101,
+    "eligible_count": 84,
+    "positions_count": 18,
+    "cash_weight": 0.58434,
+    "total_capital": 100789.82,
+    "expected_return_20d": 0.005302,
+    "expected_volatility": 0.062491,
+    "all_checks_passed": true,
+    "executed_orders_count": 19,
+    "monitoring_summary": {
+      "HOLD": 13,
+      "INCREASE": 0,
+      "REDUCE": 0,
+      "SELL": 0,
+      "WATCH": 32,
+      "BUY": 6,
+      "REJECT": 50
+    }
   }
 ]
